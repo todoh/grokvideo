@@ -51,6 +51,7 @@
                     </button>
                 </div>
                 <input type="text" id="url-input" class="control-input text-xs" placeholder="O pega una URL de imagen..." onchange="app.handleUrl(this.value)">
+                <p class="text-[10px] text-slate-500">Soporta archivo local o URL pública (jpg/png/webp).</p>
             </div>
 
             <div class="flex flex-col gap-2">
@@ -60,6 +61,11 @@
                     <div class="ratio-btn active" onclick="app.setRatio('landscape')" id="btn-landscape"><i class="fa-regular fa-image block mb-1"></i>16:9</div>
                     <div class="ratio-btn" onclick="app.setRatio('portrait')" id="btn-portrait"><i class="fa-solid fa-mobile-screen block mb-1"></i>9:16</div>
                 </div>
+                <select id="resolution-select" class="control-input text-xs" onchange="app.setResolution(this.value)">
+                    <option value="sd">SD (rápido)</option>
+                    <option value="hd" selected>HD (recomendado)</option>
+                    <option value="fullhd">Full HD</option>
+                </select>
             </div>
 
             <div class="flex flex-col gap-2">
