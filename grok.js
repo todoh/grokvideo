@@ -1,6 +1,7 @@
 // grok.js
 const app = {
     currentRatio: 'landscape', 
+    currentResolution: 'hd',
     currentVideoUrl: null, // Cambiado de BlobUrl a VideoUrl
     activeImageBase64: null,
     activeImageUrl: null,
@@ -20,10 +21,37 @@ const app = {
     },
 
     getFormatSpecs() {
-        switch(this.currentRatio) {
-            case 'portrait': return { w: 720, h: 1280 };
-            case 'square': return { w: 1024, h: 1024 };
-            case 'landscape': default: return { w: 1280, h: 720 };
+        const map = {
+            sd: {
+                landscape: { w: 640, h: 360 },
+                portrait: { w: 360, h: 640 },
+                square: { w: 512, h: 512 }
+            },
+            hd: {
+                landscape: { w: 1280, h: 720 },
+                portrait: { w: 720, h: 1280 },
+                square: { w: 1024, h: 1024 }
+            },
+            fullhd: {
+                landscape: { w: 1920, h: 1080 },
+                portrait: { w: 1080, h: 1920 },
+                square: { w: 1536, h: 1536 }
+            }
+        };
+
+        return map[this.currentResolution][this.currentRatio];
+    },
+
+    setResolution(resolution) {
+        this.currentResolution = ['sd', 'hd', 'fullhd'].includes(resolution) ? resolution : 'hd';
+    },
+
+    isValidImageUrl(url) {
+        try {
+            const parsed = new URL(url);
+            return ['http:', 'https:'].includes(parsed.protocol);
+        } catch {
+            return false;
         }
     },
 
@@ -51,13 +79,23 @@ const app = {
     },
 
     handleUrl(url) {
-        if(url.trim() !== "") {
-            this.activeImageUrl = url;
-            this.activeImageBase64 = null;
-            this.showImagePreview(url);
-            document.getElementById('file-input').value = "";
-        } else {
+        const cleanUrl = url.trim();
+
+        if (cleanUrl === "") {
             this.clearImage();
+            return;
+        }
+
+        if (!this.isValidImageUrl(cleanUrl)) {
+            alert('La URL de imagen no es válida. Usa una URL pública que empiece por http:// o https://');
+            return;
+        }
+
+        if(cleanUrl !== "") {
+            this.activeImageUrl = cleanUrl;
+            this.activeImageBase64 = null;
+            this.showImagePreview(cleanUrl);
+            document.getElementById('file-input').value = "";
         }
     },
 
@@ -93,10 +131,6 @@ const app = {
             return alert("Escribe una descripción o sube una imagen.");
         }
 
-        if (!auth.key) {
-            return alert("Para usar el sistema nuevo de OpenAI (Grok), necesitas conectar Pollen arriba a la derecha.");
-        }
-
         // UI Loading
         const btn = document.getElementById('btn-gen');
         const loader = document.getElementById('loader');
@@ -105,7 +139,7 @@ const app = {
         const toolbar = document.getElementById('toolbar');
         
         // Specs
-        const selectedModel = 'grok-video'; // También puedes probar 'luma' o 'kling'
+        const selectedModel = 'grok-video';
         const duration = document.getElementById('duration-slider').value;
         const specs = this.getFormatSpecs();
 
@@ -131,7 +165,7 @@ const app = {
                 n: 1,
                 size: `${specs.w}x${specs.h}`,
                 seed: this.currentSeed,
-                extra_body: { // Pollinations specifics
+                extra_body: {
                     duration: parseInt(duration),
                     nologo: true
                 }
@@ -150,7 +184,7 @@ const app = {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${auth.key}` // Header estándar de OpenAI
+                    ...(auth.key ? { 'Authorization': `Bearer ${auth.key}` } : {})
                 },
                 body: JSON.stringify(bodyPayload)
             });
@@ -164,15 +198,21 @@ const app = {
             const data = await response.json();
             console.log("Respuesta recibida:", data);
 
-            if (!data.data || !data.data[0] || !data.data[0].url) {
-                throw new Error("El sistema no devolvió una URL válida de video.");
+            const candidate = data?.data?.[0] || {};
+            const videoUrl = candidate.url || candidate.video || candidate.output_url;
+
+            if (!videoUrl && candidate.b64_json) {
+                this.currentVideoUrl = `data:video/mp4;base64,${candidate.b64_json}`;
+            } else {
+                this.currentVideoUrl = videoUrl;
             }
 
-            const videoUrl = data.data[0].url;
-            this.currentVideoUrl = videoUrl;
+            if (!this.currentVideoUrl) {
+                throw new Error("El sistema no devolvió un video válido. Revisa el prompt, duración o modelo.");
+            }
 
             // Cargamos el video desde la URL remota
-            vid.src = videoUrl;
+            vid.src = this.currentVideoUrl;
             
             vid.onloadeddata = () => {
                 loader.classList.add('hidden');
